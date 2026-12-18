@@ -1,4 +1,11 @@
-const state = { token: localStorage.getItem('marketLensToken'), products: [], productId: null, bestOffer: null, authMode: 'login' };
+const SEARCH_HISTORY_KEY = 'marketLensSearchHistory';
+const readSearchHistory = () => {
+  try {
+    const value = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || '[]');
+    return Array.isArray(value) ? value.filter(item => typeof item === 'string').slice(0, 8) : [];
+  } catch { return []; }
+};
+const state = { token: localStorage.getItem('marketLensToken'), products: [], productId: null, bestOffer: null, authMode: 'login', searchHistory: readSearchHistory() };
 const $ = id => document.getElementById(id);
 const country = $('countrySelect');
 const context = $('priceChart').getContext('2d');
@@ -10,6 +17,97 @@ const relativeTime = date => {
   if (seconds < 3600) return `Updated ${Math.floor(seconds / 60)}m ago`;
   return `Updated ${Math.floor(seconds / 3600)}h ago`;
 };
+
+function rememberSearch(query) {
+  state.searchHistory = [query, ...state.searchHistory.filter(item => item.toLowerCase() !== query.toLowerCase())].slice(0, 8);
+  try { localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(state.searchHistory)); } catch { /* Storage may be unavailable. */ }
+  renderSearchHistory();
+}
+
+function renderSearchHistory() {
+  $('searchHistoryList').innerHTML = state.searchHistory.length
+    ? state.searchHistory.map(query => `<button class="history-item" type="button" role="option" data-query="${escapeHtml(query)}"><span>↶</span><strong>${escapeHtml(query)}</strong><small>Search again</small></button>`).join('')
+    : '<div class="history-empty"><span>⌕</span><strong>No searches yet</strong><small>Your recent product searches will appear here.</small></div>';
+  document.querySelectorAll('.history-item').forEach(button => button.addEventListener('click', () => {
+    $('searchInput').value = button.dataset.query;
+    closeSearchHistory();
+    search();
+  }));
+}
+
+function openSearchHistory() {
+  renderSearchHistory();
+  $('searchHistory').hidden = false;
+  $('historyBtn').setAttribute('aria-expanded', 'true');
+}
+
+function closeSearchHistory() {
+  $('searchHistory').hidden = true;
+  $('historyBtn').setAttribute('aria-expanded', 'false');
+}
+
+function initLogoOrbit() {
+  const stage = $('logoOrbitStage');
+  const logos = [...stage.querySelectorAll('.commerce-logo')];
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let rotation = 8;
+  let dragging = false;
+  let paused = false;
+  let lastPointerX = 0;
+  let lastFrame = performance.now();
+
+  const render = () => {
+    const radius = Math.max(145, Math.min(350, stage.clientWidth * (stage.clientWidth < 700 ? .42 : .33)));
+    logos.forEach((logo, index) => {
+      const angle = rotation + (360 / logos.length) * index;
+      const radians = angle * Math.PI / 180;
+      const depth = (Math.cos(radians) + 1) / 2;
+      const verticalOffset = Math.sin(index * 1.9) * (stage.clientWidth < 700 ? 18 : 30);
+      logo.style.transform = `translate(-50%,-50%) rotateY(${angle}deg) translateZ(${radius}px) rotateY(${-angle}deg) translateY(${verticalOffset}px)`;
+      logo.style.opacity = (.34 + depth * .66).toFixed(2);
+      logo.style.filter = `saturate(${(.62 + depth * .48).toFixed(2)}) brightness(${(.7 + depth * .3).toFixed(2)})`;
+      logo.style.zIndex = String(Math.round(depth * 100));
+    });
+  };
+
+  const animate = now => {
+    const elapsed = Math.min(now - lastFrame, 40);
+    lastFrame = now;
+    if (!dragging && !paused && !reducedMotion && !document.hidden) rotation = (rotation + elapsed * .008) % 360;
+    render();
+    requestAnimationFrame(animate);
+  };
+
+  stage.addEventListener('pointerdown', event => {
+    dragging = true;
+    lastPointerX = event.clientX;
+    stage.classList.add('dragging');
+    stage.setPointerCapture(event.pointerId);
+  });
+  stage.addEventListener('pointermove', event => {
+    if (!dragging) return;
+    rotation += (event.clientX - lastPointerX) * .35;
+    lastPointerX = event.clientX;
+  });
+  const finishDrag = event => {
+    dragging = false;
+    stage.classList.remove('dragging');
+    if (event.pointerId !== undefined && stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+  };
+  stage.addEventListener('pointerup', finishDrag);
+  stage.addEventListener('pointercancel', finishDrag);
+  stage.addEventListener('pointerenter', () => { paused = true; });
+  stage.addEventListener('pointerleave', event => { paused = false; if (dragging) finishDrag(event); });
+  stage.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    rotation += event.key === 'ArrowLeft' ? -12 : 12;
+    render();
+  });
+  addEventListener('resize', render);
+  render();
+  requestAnimationFrame(animate);
+}
 
 async function api(path, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
@@ -26,6 +124,8 @@ async function api(path, options = {}) {
 async function search() {
   const query = $('searchInput').value.trim();
   if (query.length < 2) return;
+  rememberSearch(query);
+  closeSearchHistory();
   setSearching(true);
   try {
     await loadCapabilities();
@@ -241,6 +341,15 @@ async function loadCapabilities() {
 window.addEventListener('focus', () => loadCapabilities());
 
 $('searchForm').addEventListener('submit', event => { event.preventDefault(); search(); });
+$('searchForm').addEventListener('click', event => event.stopPropagation());
+$('historyBtn').addEventListener('click', () => $('searchHistory').hidden ? openSearchHistory() : closeSearchHistory());
+$('searchInput').addEventListener('focus', openSearchHistory);
+$('searchInput').addEventListener('keydown', event => { if (event.key === 'Escape') closeSearchHistory(); });
+$('clearHistoryBtn').addEventListener('click', () => {
+  state.searchHistory = [];
+  try { localStorage.removeItem(SEARCH_HISTORY_KEY); } catch { /* Storage may be unavailable. */ }
+  renderSearchHistory();
+});
 $('accountBtn').addEventListener('click', event => {
   event.stopPropagation();
   const opening = $('accountMenu').hidden;
@@ -249,6 +358,7 @@ $('accountBtn').addEventListener('click', event => {
 });
 $('accountMenu').addEventListener('click', event => event.stopPropagation());
 document.addEventListener('click', closeAccountMenu);
+document.addEventListener('click', closeSearchHistory);
 $('menuSignIn').addEventListener('click', () => openAuth('login'));
 $('menuCreateAccount').addEventListener('click', () => openAuth('register'));
 $('menuSignOut').addEventListener('click', () => { clearSession(); closeAccountMenu(); showToast('Signed out securely.'); });
@@ -264,4 +374,4 @@ $('togglePassword').addEventListener('click', () => {
 });
 $('authForm').addEventListener('submit', event => { event.preventDefault(); $('authError').textContent = ''; submitAuth().catch(error => $('authError').textContent = error.message); });
 $('alertBtn').addEventListener('click', () => addAlert().catch(error => showToast(error.message, true)));
-updateAccountUi(); loadCapabilities(); if (state.token) loadAlerts().catch(clearSession);
+renderSearchHistory(); initLogoOrbit(); updateAccountUi(); loadCapabilities(); if (state.token) loadAlerts().catch(clearSession);
