@@ -1,6 +1,7 @@
 package com.priceintel.config;
 
 import com.priceintel.security.JwtAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -12,7 +13,8 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import com.priceintel.repository.UserAccountRepository;
+import java.util.Arrays;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -21,9 +23,13 @@ public class SecurityConfig {
     @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
 
     @Bean
-    UserDetailsService users(PasswordEncoder encoder) {
-        return new InMemoryUserDetailsManager(User.withUsername("demo@priceintel.dev")
-                .password(encoder.encode("demo-password")).roles("USER", "ADMIN").build());
+    UserDetailsService users(UserAccountRepository accounts) {
+        return username -> accounts.findByEmailIgnoreCase(username)
+                .map(account -> User.withUsername(account.getEmail())
+                        .password(account.getPasswordHash())
+                        .authorities(Arrays.stream(account.getRoles().split(",")).map(String::trim).toArray(String[]::new))
+                        .disabled(!account.isEnabled()).build())
+                .orElseThrow(() -> new org.springframework.security.core.userdetails.UsernameNotFoundException("Account not found"));
     }
 
     @Bean AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
@@ -35,8 +41,9 @@ public class SecurityConfig {
         return http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/auth/**", "/api/products/**", "/swagger-ui/**",
-                                "/swagger-ui.html", "/v3/api-docs/**", "/actuator/health", "/actuator/info").permitAll()
+                                "/swagger-ui.html", "/v3/api-docs/**", "/actuator/health", "/actuator/info", "/error").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)

@@ -11,17 +11,19 @@ public final class ProductDtos {
 
     public record ProductSearchResult(
             Long id, String name, String brand, String category,
-            BigDecimal bestTotalPrice, String currency, int offerCount) implements Serializable {}
+            BigDecimal bestTotalPrice, String currency, int offerCount, String imageUrl,
+            Instant dataUpdatedAt) implements Serializable {}
 
     public record RankedOffer(
             Long offerId, int rank, String retailer, String country, String currency,
             BigDecimal itemPrice, BigDecimal shipping, BigDecimal totalPrice,
             double score, boolean available, int deliveryDays, String dealLabel,
-            String productUrl, Map<String, Double> scoreBreakdown, List<String> explanation) implements Serializable {}
+            String productUrl, String retailerIconUrl, Instant lastSeenAt, Map<String, Double> scoreBreakdown,
+            List<String> explanation) implements Serializable {}
 
     public record RecommendationResponse(
             Long productId, String product, String brand, String country,
-            String algorithm, List<RankedOffer> recommendations) implements Serializable {}
+            String imageUrl, String algorithm, List<RankedOffer> recommendations) implements Serializable {}
 
     public record PricePoint(Instant capturedAt, BigDecimal price) implements Serializable {}
 

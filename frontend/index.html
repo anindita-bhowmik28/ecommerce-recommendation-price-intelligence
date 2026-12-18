@@ -3,91 +3,158 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Price Intel</title>
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="description" content="Live, explainable product price intelligence from authorized marketplace APIs." />
+    <title>MarketLens — Live price intelligence</title>
+    <link rel="stylesheet" href="styles.css?v=4" />
   </head>
   <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <div>
-          <p class="eyebrow">Cross-border commerce intelligence</p>
-          <h1>Price Intel</h1>
+    <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
+    <header class="site-header shell">
+      <a class="brand" href="#top" aria-label="MarketLens home"><span class="brand-mark">M</span><span>Market<span>Lens</span></span></a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="#dashboard">Dashboard</a><a href="#how-it-works">How it works</a><a href="#marketplaces">Marketplaces</a>
+      </nav>
+      <div class="header-actions">
+        <span id="liveStatus" class="live-pill"><i></i> Checking sources</span>
+        <div class="account-wrap">
+          <button id="accountBtn" class="account-btn" type="button" aria-label="Open account menu" aria-expanded="false">
+            <span class="avatar-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0"/></svg></span>
+            <span id="accountLabel">Account</span><span class="chevron">⌄</span>
+          </button>
+          <div id="accountMenu" class="account-menu" hidden>
+            <div class="account-menu-head"><span class="menu-avatar">ML</span><div><strong id="menuAccountTitle">Welcome!</strong><small id="menuAccountCopy">Sign in to save your watchlist</small></div></div>
+            <button id="menuSignIn" type="button"><span>↗</span><div><strong>Sign in</strong><small>Access your private dashboard</small></div></button>
+            <button id="menuCreateAccount" type="button"><span>＋</span><div><strong>Create account</strong><small>Start tracking prices</small></div></button>
+            <button id="menuSignOut" type="button" hidden><span>↪</span><div><strong>Sign out</strong><small>End this session securely</small></div></button>
+          </div>
         </div>
-        <div class="country-picker">
-          <label for="countrySelect">Country</label>
-          <select id="countrySelect">
-            <option value="US">United States</option>
-            <option value="DE">Germany</option>
-            <option value="UK">United Kingdom</option>
-            <option value="IN">India</option>
-          </select>
-        </div>
-      </header>
+      </div>
+    </header>
 
-      <section class="search-panel card">
-        <div class="search-input-wrap">
-          <input id="searchInput" type="text" value="headphones" placeholder="Search product or category" />
-          <button id="searchBtn">Search</button>
+    <main class="shell">
+      <section id="top" class="hero">
+        <div class="hero-badge"><span>✦</span> Smarter shopping starts here</div>
+        <h1>One search.<br /><span>Every price that matters.</span></h1>
+        <p class="hero-copy">A playful, independent dashboard for comparing live availability, total prices, and deal quality across the stores you already know.</p>
+        <form id="searchForm" class="search-box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.4-4.4m2.4-5.1A7.5 7.5 0 1 1 4 11.5a7.5 7.5 0 0 1 15 0Z"/></svg>
+          <input id="searchInput" type="search" placeholder="Search headphones, laptops, TVs…" minlength="2" maxlength="100" required />
+          <span class="market-lock" aria-label="United States market">🇺🇸 US prices</span>
+          <input id="countrySelect" type="hidden" value="US" />
+          <button id="searchBtn" type="submit">Search live prices</button>
+        </form>
+        <p id="sourceNote" class="source-note"><span>●</span> Prices and availability come directly from authorized retailer APIs. No synthetic catalog data.</p>
+      </section>
+
+      <section id="marketplaces" class="marketplace-section" aria-labelledby="marketplaceTitle">
+        <div class="section-heading"><div><p class="eyebrow">Your favorite stores, one view</p><h2 id="marketplaceTitle">Hop across the market <span>without the tab chaos.</span></h2></div><p>Retailer availability appears here only when a live provider returns it.</p></div>
+        <div class="retailer-track">
+          <article class="retailer-card amazon"><span class="retailer-glyph">a</span><div><strong>amazon</strong><small>Everything store</small></div><b>→</b></article>
+          <article class="retailer-card google"><span class="retailer-glyph">G</span><div><strong>Google Shopping</strong><small>Across the web</small></div><b>→</b></article>
+          <article class="retailer-card walmart"><span class="retailer-glyph">✱</span><div><strong>Walmart</strong><small>Everyday finds</small></div><b>→</b></article>
+          <article class="retailer-card target"><span class="retailer-glyph">◎</span><div><strong>Target</strong><small>Expect more</small></div><b>→</b></article>
+          <article class="retailer-card ebay"><span class="retailer-glyph">e</span><div><strong>eBay</strong><small>Marketplace deals</small></div><b>→</b></article>
         </div>
       </section>
 
-      <main class="dashboard">
-        <section class="product-spotlight card">
-          <div class="product-header">
-            <div>
-              <p class="eyebrow muted">Recommended product</p>
-              <h2 id="product-name">Noise Cancelling Headphones</h2>
+      <section id="dashboard" class="dashboard-preview">
+        <div class="dashboard-topline"><div><p class="eyebrow">Your command center</p><h2>Market dashboard</h2></div><span class="date-chip">Live observations only</span></div>
+        <div class="dashboard-grid">
+          <article class="dash-card spotlight"><div class="spotlight-icon">⌁</div><div><span>Market pulse</span><strong id="dashboardPulse">Waiting for a live source</strong><p>Connect a marketplace endpoint to start monitoring real inventory and price movement.</p></div></article>
+          <article class="dash-card stat"><span class="stat-icon violet">⌕</span><small>Products watched</small><strong id="watchedCount">0</strong><em>Your private watchlist</em></article>
+          <article class="dash-card stat"><span class="stat-icon green">↘</span><small>Price drops</small><strong>—</strong><em>Based on observed history</em></article>
+          <article class="dash-card tip"><span>💡</span><div><small>Smart shopping tip</small><strong>Compare the landed price—not just the sticker.</strong></div></article>
+        </div>
+      </section>
+
+      <section id="emptyState" class="empty-state panel">
+        <div class="signal-visual"><span></span><span></span><span></span><b>LIVE</b></div>
+        <div><p class="eyebrow">Ready when your data is</p><h2>What are you shopping for today?</h2>
+        <p>Search above and MarketLens will fetch current availability, compare offers, and begin an independent price history from real observations.</p></div>
+      </section>
+
+      <section id="workspace" class="workspace" hidden>
+        <aside class="results-panel panel">
+          <div class="panel-heading"><div><p class="eyebrow">Live catalog</p><h2>Products</h2></div><span id="resultCount" class="count">0</span></div>
+          <div id="productResults" class="product-results"></div>
+        </aside>
+
+        <div class="detail-column">
+          <section class="product-panel panel">
+            <div class="product-summary">
+              <div class="product-image-wrap"><img id="productImage" alt="" /></div>
+              <div class="product-copy">
+                <p id="productBrand" class="eyebrow">—</p>
+                <h2 id="productName">Choose a product</h2>
+                <div class="freshness"><i></i><span id="freshnessText">Waiting for live data</span></div>
+              </div>
+              <div class="best-price-block"><span>Best landed price</span><strong id="bestPrice">—</strong><button id="alertBtn" class="secondary-btn" type="button">Track price</button></div>
             </div>
-            <span id="dealVerdict" class="badge success">Analyzing price</span>
-          </div>
-
-          <div class="summary-grid">
-            <div>
-              <label>Best price</label>
-              <strong id="best-price">$149.99</strong>
+            <div class="metrics-grid">
+              <div><span>Deal verdict</span><strong id="dealVerdict">Collecting history</strong></div>
+              <div><span>Ranking score</span><strong id="rankingScore">—</strong></div>
+              <div><span>Offers compared</span><strong id="offerCount">—</strong></div>
+              <div><span>Delivery estimate</span><strong id="deliveryTime">—</strong></div>
             </div>
-            <div>
-              <label>Retailer trust</label>
-              <strong id="trust-score">91/100</strong>
-            </div>
-            <div>
-              <label>Delivery</label>
-              <strong id="delivery-time">2 days</strong>
-            </div>
+          </section>
+
+          <div class="insights-grid">
+            <section class="panel chart-panel">
+              <div class="panel-heading"><div><p class="eyebrow">Observed movement</p><h2>Price history</h2></div><span class="range-pill">30 days</span></div>
+              <canvas id="priceChart" width="700" height="260"></canvas>
+              <p id="historyEmpty" class="chart-empty">History grows automatically as the market refreshes.</p>
+            </section>
+            <section class="panel explanation-panel">
+              <div class="panel-heading"><div><p class="eyebrow">Transparent model</p><h2>Why it ranks first</h2></div></div>
+              <ul id="explanationList" class="explanation-list"></ul>
+            </section>
           </div>
 
-          <div class="recommendation-box">
-            <h3>Why this ranking wins</h3>
-            <ul id="explanation-list"></ul>
-          </div>
-        </section>
+          <section class="panel offers-panel">
+            <div class="panel-heading"><div><p class="eyebrow">Current availability</p><h2>Buying options</h2></div><span id="updatedLabel" class="subtle">—</span></div>
+            <div id="offersList" class="offers-list"></div>
+          </section>
 
-        <section class="chart-panel card">
-          <div class="panel-header">
-            <h3>Price history</h3>
-            <button class="ghost-btn">30d view</button>
-          </div>
-          <canvas id="priceChart" width="560" height="220"></canvas>
-        </section>
+          <section id="watchlistPanel" class="panel watchlist-panel" hidden>
+            <div class="panel-heading"><div><p class="eyebrow">Your monitoring</p><h2>Price alerts</h2></div></div>
+            <div id="watchlist" class="watchlist"></div>
+          </section>
+        </div>
+      </section>
+      <section id="how-it-works" class="how-section">
+        <div><span>01</span><strong>Search</strong><p>Tell us what you want.</p></div><i></i><div><span>02</span><strong>Compare</strong><p>We rank real live offers.</p></div><i></i><div><span>03</span><strong>Track</strong><p>Watch the market move.</p></div>
+      </section>
+    </main>
 
-        <section class="offers-panel card">
-          <div class="panel-header">
-            <h3>Buying options</h3>
-            <button class="ghost-btn">Compare</button>
-          </div>
-          <div id="offers-list" class="offers-list"></div>
-        </section>
+    <footer class="shell"><a class="brand footer-brand" href="#top"><span class="brand-mark">M</span><span>Market<span>Lens</span></span></a><p>Availability can change at checkout. Always verify the final retailer total.</p></footer>
 
-        <section class="watchlist-panel card">
-          <div class="panel-header">
-            <h3>Watchlist</h3>
-            <button id="addAlertBtn" class="ghost-btn">Add alert</button>
-          </div>
-          <ul id="watchlist" class="watchlist"></ul>
-        </section>
-      </main>
-    </div>
+    <dialog id="authDialog">
+      <form id="authForm" class="auth-card">
+        <button id="closeAuth" class="icon-btn" type="button" aria-label="Close">×</button>
+        <p class="eyebrow">Your MarketLens account</p>
+        <h2 id="authTitle">Welcome back</h2>
+        <p id="authCopy">Sign in to create private price alerts and in-app notifications.</p>
+        <label>Email<input id="emailInput" type="email" autocomplete="email" required /></label>
+        <label id="passwordLabel">Password<div class="password-field"><input id="passwordInput" type="password" minlength="10" autocomplete="current-password" required /><button id="togglePassword" type="button" aria-label="Show password">◉</button></div></label>
+        <div id="forgotRow" class="forgot-row"><label class="remember"><input type="checkbox" /> Remember me</label><button id="forgotPasswordBtn" class="text-btn" type="button">Forgot password?</button></div>
+        <p id="authError" class="error" role="alert"></p>
+        <button id="authSubmit" class="primary-btn" type="submit">Sign in</button>
+        <div id="authDivider" class="auth-divider"><span>or</span></div>
+        <button id="authModeBtn" class="outline-btn" type="button">Create a new account</button>
+      </form>
+    </dialog>
 
-    <script src="app.js"></script>
+    <dialog id="recoveryDialog">
+      <form method="dialog" class="auth-card recovery-card">
+        <button class="icon-btn" value="close" aria-label="Close">×</button>
+        <div class="recovery-icon">✉</div><p class="eyebrow">Account recovery</p><h2>Reset your password</h2>
+        <p>Password-reset email delivery is not enabled for this project yet. For security, MarketLens will never pretend that a reset message was sent.</p>
+        <div class="info-callout"><span>i</span><p>Sign in if you remember your password. Otherwise, email delivery must be configured before secure recovery can be activated.</p></div>
+        <button id="backToSignIn" class="primary-btn" value="close">Back to sign in</button>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status"></div>
+    <script src="app.js?v=5"></script>
   </body>
 </html>

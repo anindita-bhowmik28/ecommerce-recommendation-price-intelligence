@@ -41,13 +41,25 @@ price-intel:
     fixed-delay: ${PRICE_REFRESH_DELAY:15m}
   ingestion:
     stale-after: ${OFFER_STALE_AFTER:24h}
-    demo-enabled: ${DEMO_RETAILER_ENABLED:false}
+  marketplace:
+    request-timeout: ${MARKETPLACE_REQUEST_TIMEOUT:8s}
+    max-attempts: ${MARKETPLACE_MAX_ATTEMPTS:3}
+    rapid-api-key: ${RAPIDAPI_KEY:}
+    rapid-api-host: ${RAPIDAPI_HOST:}
+    search-limit: ${RAPIDAPI_SEARCH_LIMIT:20}
+    excluded-retailers: []
 
 management:
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLE_PROBABILITY:0.1}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: when_authorized

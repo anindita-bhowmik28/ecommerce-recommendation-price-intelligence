@@ -21,6 +21,9 @@ public class Offer {
     @Column(nullable = false)
     private String retailerName;
 
+    @Column(length = 1000)
+    private String retailerIconUrl;
+
     @Column(nullable = false)
     private String externalId;
 
@@ -57,6 +60,8 @@ public class Offer {
     @Column(nullable = false)
     private Instant lastSeenAt;
 
+    private Instant sourceUpdatedAt;
+
     public Long getId() {
         return id;
     }
@@ -80,6 +85,9 @@ public class Offer {
     public void setRetailerName(String retailerName) {
         this.retailerName = retailerName;
     }
+
+    public String getRetailerIconUrl() { return retailerIconUrl; }
+    public void setRetailerIconUrl(String retailerIconUrl) { this.retailerIconUrl = retailerIconUrl; }
 
     public String getExternalId() { return externalId; }
 
@@ -156,4 +164,6 @@ public class Offer {
     public Instant getLastSeenAt() { return lastSeenAt; }
 
     public void setLastSeenAt(Instant lastSeenAt) { this.lastSeenAt = lastSeenAt; }
+    public Instant getSourceUpdatedAt() { return sourceUpdatedAt; }
+    public void setSourceUpdatedAt(Instant sourceUpdatedAt) { this.sourceUpdatedAt = sourceUpdatedAt; }
 }

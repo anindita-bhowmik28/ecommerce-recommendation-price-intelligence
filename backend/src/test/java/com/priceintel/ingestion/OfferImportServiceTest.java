@@ -5,6 +5,7 @@ import com.priceintel.domain.Product;
 import com.priceintel.repository.OfferRepository;
 import com.priceintel.repository.PriceSnapshotRepository;
 import com.priceintel.repository.ProductRepository;
+import com.priceintel.service.ProductIdentityService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,14 +29,8 @@ class OfferImportServiceTest {
 
     @BeforeEach
     void setUp() {
-        importer = new OfferImportService(products, offers, snapshots,
-                new IngestionProperties(Duration.ofHours(1)));
-        Product product = new Product();
-        product.setName("Test Headphones");
-        product.setSlug("test-headphones");
-        product.setBrand("Acme");
-        product.setCategory("Electronics");
-        products.save(product);
+        importer = new OfferImportService(offers, snapshots,
+                new IngestionProperties(Duration.ofHours(1)), new ProductIdentityService(products));
     }
 
     @Test
@@ -69,7 +64,8 @@ class OfferImportServiceTest {
     }
 
     private ExternalOffer offer(String externalId, String price) {
-        return new ExternalOffer("test-headphones", externalId, "US", new BigDecimal(price), "USD",
-                BigDecimal.ZERO, 90, 80, true, 3, null, "https://example.com/" + externalId);
+        return new ExternalOffer("Test Headphones", "Acme", "Electronics", "0012345678905", "ACME-1", null,
+                "provider-product-1", "Test Retailer", null, externalId, "US", new BigDecimal(price), "USD", BigDecimal.ZERO, 90, 80, true, 3,
+                null, "https://example.com/" + externalId, Instant.parse("2026-09-22T11:55:00Z"));
     }
 }

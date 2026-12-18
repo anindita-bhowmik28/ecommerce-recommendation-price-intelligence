@@ -24,7 +24,7 @@ class ProductRecommendationServiceTest {
         offerA.setDeliveryDays(2);
 
         Offer offerB = new Offer();
-        offerB.setRetailerName("Best Buy");
+        offerB.setRetailerName("Retailer B");
         offerB.setCountryCode("US");
         offerB.setPrice(new BigDecimal("169.99"));
         offerB.setShippingCost(new BigDecimal("0"));

@@ -37,6 +37,9 @@ class AlertEvaluationServiceTest {
         product.setSlug("test-camera");
         product.setBrand("Acme");
         product.setCategory("Cameras");
+        product.setIdentityKey("gtin:0012345678905");
+        product.setGtin("0012345678905");
+        product.setUpdatedAt(Instant.now());
         product = products.save(product);
         offers.save(offer("Fast Shop", "100.00", "0.00"));
         offers.save(offer("Cheap Shop", "95.00", "2.00"));

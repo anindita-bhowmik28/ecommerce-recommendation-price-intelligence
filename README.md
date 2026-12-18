@@ -1,39 +1,59 @@
-# MarketLens — E-commerce Recommendation & Price Intelligence
+# MarketLens — Live E-commerce Price Intelligence
 
-MarketLens is a backend-first portfolio project for comparing country-specific retail offers. It keeps a canonical product catalog, ranks available offers with an explainable and configurable algorithm, stores price history, and lets authenticated users create price alerts.
+MarketLens discovers products from authorized retailer APIs, records market observations, ranks currently available offers with an explainable model, and notifies users when a real price reaches their target.
 
-The stronger version of this idea is not another shopping search engine. It is a **market intelligence platform**: retailer popularity is market-specific, recommendations explain their score, and historical data can later answer “is this actually a deal?” as well as “where should I buy it?”
+**There is no demo catalog and no synthetic price fallback.** An unconfigured deployment contains zero products and the UI reports that live-source setup is required.
 
-## What works now
+## Live sources
 
-- PostgreSQL-backed products, country offers, price snapshots, and alerts
-- Flyway-managed schema and realistic seed data
-- Weighted recommendation engine with per-signal score breakdowns
-- Market-aware search and retailer popularity signals
-- Price-history API
-- JWT login and owner-scoped alert endpoints
-- Redis-backed search/recommendation caching
-- Scheduled, idempotent retailer ingestion through a replaceable adapter SPI
-- Price-change snapshots, stale-offer retirement, adapter failure isolation, and ingestion metrics
-- Statistical deal verdicts using rolling median, observed lows, and price volatility
-- Concurrent-safe alert evaluation with a durable notification outbox
-- RFC 9457-style error responses, validation, Actuator, and OpenAPI
-- Minimal frontend using the real APIs
-- Multi-stage Docker images, Compose stack, tests, and GitHub Actions CI
+MarketLens is connected to the owner's Real-Time Product Search subscription through RapidAPI. Searches fetch live US Google Shopping listings, normalize the returned stores and offers, and persist price observations. Selecting a product then fetches that product's current seller offers—including retailers such as Amazon, Walmart, eBay, Target, and Best Buy when the provider returns them. SharpAPI remains optional until a specific enrichment endpoint or custom-workflow slug is selected.
+
+## What is implemented
+
+- Live search followed by normalized persistence and ranking
+- On-demand live refresh, bounded retries, request timeouts, and provider failure isolation
+- GTIN/UPC-first identity matching, then brand + MPN, then normalized brand + title
+- Price-change snapshots and statistical deal verdicts based on observed history
+- Explainable weighted ranking with price, trust, delivery, popularity, and deal signals
+- PostgreSQL-backed accounts, BCrypt passwords, and JWT sessions
+- Owner-scoped alerts and a transactional notification outbox
+- In-app alert notifications backed by the durable outbox
+- Redis caching, Flyway migrations, RFC 9457 errors, OpenAPI, Actuator, Prometheus, and OpenTelemetry
+- WireMock-ready provider contract tests, optional PostgreSQL Testcontainers validation, CI, and a k6 load test
+- Responsive live-data UI with product selection, imagery, freshness, price history, transparent ranking, retailer links, registration, and alerts
 
 ## Architecture
 
 ```text
-Browser -> Nginx -> Spring Boot REST API
-                         |-- PostgreSQL (source of truth + price history)
-                         |-- Redis (query and ranking cache)
-                         |-- Ranking engine (configurable weighted-v1)
-                         `-- Scheduled ingestion -> retailer adapter SPI
+Browser -> Nginx -> Spring Boot API
+                         |-- live discovery -> configured market-data APIs
+                         |-- identity resolver -> GTIN -> brand+MPN -> normalized title
+                         |-- PostgreSQL (users, catalog, observations, alerts, outbox)
+                         |-- Redis (short-lived query and ranking cache)
+                         |-- scheduled availability and price refresh
+                         |-- owner-scoped in-app alert notifications
+                         `-- Prometheus metrics + optional OTLP traces
 ```
 
-The domain and ranking service do not depend on a retailer API. Amazon, Best Buy, MediaMarkt, or affiliate-feed integrations implement `RetailerCatalogAdapter` and publish normalized batches into the same catalog. Each retailer batch is transactional, while failures remain isolated between adapters.
+## Configure live data
 
-## Run the complete stack
+Create the local environment file:
+
+```bash
+cp .env.example .env
+```
+
+Configure the RapidAPI app key and the host copied from the subscribed API's generated code snippet:
+
+```dotenv
+RAPIDAPI_KEY=your-app-key
+RAPIDAPI_HOST=real-time-product-search.p.rapidapi.com
+JWT_SECRET=a-random-secret-of-at-least-32-characters
+```
+
+Credentials stay server-side and must never be committed.
+
+## Run
 
 Requirements: Docker with Compose.
 
@@ -41,119 +61,59 @@ Requirements: Docker with Compose.
 docker compose up --build
 ```
 
-- Demo UI: http://localhost:3001
-- Swagger UI: http://localhost:8080/swagger-ui.html
+- UI: http://localhost:3001
+- API documentation: http://localhost:8080/swagger-ui.html
 - Health: http://localhost:8080/actuator/health
+- Prometheus metrics: http://localhost:8080/actuator/prometheus
 
-The database is seeded with Sony headphones in US and DE markets. The UI defaults to the seeded `headphones` search.
+This release intentionally replaces the old seeded schema. If an older local Compose volume contains the previous demo migration, recreate that development database once before starting this version.
 
-## Run the backend locally
+## How live search works
 
-Start only infrastructure, then launch Spring Boot:
+1. The API asks every configured adapter for the US market.
+2. Provider responses are validated and normalized.
+3. Products are matched by GTIN, then brand + MPN, then normalized brand + title.
+4. Offers are upserted idempotently and price changes create immutable observations.
+5. Query and ranking caches are invalidated.
+6. The API returns only offers the provider currently reports as available.
 
-```bash
-docker compose up -d postgres redis
-cd backend
-mvn spring-boot:run
-```
+Each user search performs a fresh provider lookup and records new observations. Opening a product performs a seller-offers lookup and caches its result for five minutes, so switching back to the same product does not immediately consume another provider request. Idle scheduled polling is intentionally disabled for this adapter so a limited RapidAPI plan is not consumed while nobody is searching. Provider failures are isolated and measured.
 
-The project targets Java 25 and Spring Boot 3.5.
+## Accounts and notifications
 
-## API examples
+Users register from the UI; passwords are BCrypt hashes in PostgreSQL. JWT authentication keeps each watchlist and alert private. Trigger creation and outbox insertion happen in one database transaction, and notifications are displayed in the authenticated application. SMTP and external OIDC dependencies are intentionally not part of this version.
 
-```bash
-curl 'http://localhost:8080/api/products/search?query=headphones&country=US'
-
-curl 'http://localhost:8080/api/products/101/recommendations?country=US'
-
-curl 'http://localhost:8080/api/products/101/offers/1001/price-history?days=30'
-
-curl 'http://localhost:8080/api/products/101/offers/1001/deal-insight?days=90'
-```
-
-Demo authentication (local development only):
-
-```bash
-curl -X POST http://localhost:8080/api/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"demo@priceintel.dev","password":"demo-password"}'
-```
-
-Use the returned token as `Authorization: Bearer <token>` for `/api/alerts`.
-
-Trigger all enabled retailer adapters manually with the same token:
-
-```bash
-curl -X POST http://localhost:8080/api/admin/ingestion/refresh \
-  -H 'Authorization: Bearer <token>'
-```
-
-Alert evaluation runs automatically after ingestion and can also be invoked independently:
-
-```bash
-curl -X POST http://localhost:8080/api/admin/alerts/evaluate \
-  -H 'Authorization: Bearer <token>'
-
-curl http://localhost:8080/api/notifications \
-  -H 'Authorization: Bearer <token>'
-```
-
-Triggered alerts are one-shot and concurrency-safe: the alert is deactivated and one `PENDING` outbox event is stored in the same transaction. A later email/push delivery adapter can process that event without risking lost or duplicate notifications.
-
-Docker Compose enables a deterministic demo adapter. It updates the seeded Amazon headphone offer once, records the changed price, and is idempotent on later runs. Real adapters are disabled until their API credentials and terms are configured.
-
-## Recommendation model
-
-`weighted-v1` scores each available offer from five explainable signals:
-
-| Signal | Default weight |
-| --- | ---: |
-| Landed price (item + shipping) | 45% |
-| Retailer trust | 20% |
-| Delivery speed | 15% |
-| Retailer popularity in the selected country | 10% |
-| Active deal signal | 10% |
-
-Weights live under `price-intel.ranking` in `application.yml` and must total `1.0`. The API returns the score breakdown and human-readable reasons, which makes later experimentation and A/B testing straightforward.
-
-## Configuration
-
-Important environment variables:
-
-| Variable | Purpose |
-| --- | --- |
-| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL connection |
-| `REDIS_HOST`, `REDIS_PORT` | Redis connection |
-| `JWT_SECRET` | HMAC signing key; must be replaced outside local development |
-| `PRICE_REFRESH_DELAY` | Scheduled refresh delay, for example `15m` |
-| `OFFER_STALE_AFTER` | Grace period before an unseen offer is retired |
-| `DEMO_RETAILER_ENABLED` | Enables the deterministic development adapter |
-
-## Tests and CI
+## Tests
 
 ```bash
 cd backend
 mvn verify
 ```
 
-The suite covers ranking behavior, full Spring context startup, idempotent offer imports, price-change snapshots, stale-offer retirement, statistical deal classification, and alert/outbox behavior. GitHub Actions runs the same verification on pushes and pull requests.
+The suite covers the RapidAPI search and seller-offer contracts, recommendation behavior, deal analysis, idempotent ingestion, price snapshots, stale-offer retirement, alert concurrency/outbox behavior, and application startup. The PostgreSQL migration test runs when Docker is available and skips cleanly otherwise.
 
-## Roadmap
+Run the search load profile with [k6](https://k6.io/):
 
-1. Add one legitimate public or affiliate retailer API adapter with timeout, retry/backoff, rate limiting, and WireMock contract tests.
-2. Build product identity matching across retailers using GTIN/UPC plus normalized brand/model features.
-3. Add an email/push delivery worker for pending outbox events with retries and dead-letter handling.
-4. Move user identity to PostgreSQL and add OAuth2/OIDC.
-5. Add Testcontainers integration tests, load tests, Prometheus/Grafana dashboards, and tracing.
-6. Add currency conversion, tax/duty estimates, and regional availability for genuine cross-border landed-cost ranking.
-
-## Repository layout
-
-```text
-backend/                 Spring Boot API, migrations, and tests
-frontend/                Small API-driven demo UI served by Nginx
-.github/workflows/ci.yml CI pipeline
-docker-compose.yml       PostgreSQL, Redis, API, and web stack
+```bash
+k6 run performance/search-load.js
 ```
 
-This repository intentionally keeps the frontend small. The engineering depth belongs in ingestion reliability, data modeling, recommendation quality, observability, and testability.
+## Observability
+
+Start the optional metrics stack:
+
+```bash
+docker compose --profile observability up --build
+```
+
+- Prometheus: http://localhost:9090
+- Grafana: http://localhost:3002
+
+The API publishes ingestion success/failure, alert, JVM, HTTP, database-pool, and cache metrics. Configure `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to export traces to an OpenTelemetry collector.
+
+## Honest current boundaries
+
+- MarketLens can compare multiple listings/providers when their identifiers resolve to the same product. Ambiguous title-only matches deliberately remain separate to avoid false comparisons.
+- Price history begins when this deployment first observes a product; retailer APIs do not necessarily license historical prices.
+- Taxes, duties, and currency conversion are not guessed. They should be added only through a licensed tax/FX source with destination and timestamp provenance.
+- A production deployment still needs managed secrets, a domain, TLS, backups, quota monitoring, and provider terms compliance.

@@ -17,3 +17,8 @@
 
 # Local modernization/tooling artifacts
 /.github/modernize/
+
+# Local secrets
+/.env
+/.env.*
+!/.env.example

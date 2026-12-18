@@ -15,6 +15,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             select distinct p from Product p join p.offers o
             where lower(p.name) like lower(concat('%', :query, '%'))
               and upper(o.countryCode) = upper(:country)
+              and o.availability = true
             order by p.name
             """)
     List<Product> searchInMarket(@Param("query") String query, @Param("country") String country);
@@ -23,8 +24,11 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("""
             select distinct p from Product p join p.offers o
             where p.id = :id and upper(o.countryCode) = upper(:country)
+              and o.availability = true
             """)
     Optional<Product> findInMarket(@Param("id") Long id, @Param("country") String country);
 
     Optional<Product> findBySlug(String slug);
+    Optional<Product> findByGtin(String gtin);
+    Optional<Product> findByIdentityKey(String identityKey);
 }

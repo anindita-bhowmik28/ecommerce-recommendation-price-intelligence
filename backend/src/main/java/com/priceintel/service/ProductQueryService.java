@@ -33,7 +33,8 @@ public class ProductQueryService {
             var offers = marketOffers(product, country);
             var best = offers.stream().min(Comparator.comparing(ranking::totalPrice)).orElseThrow();
             return new ProductSearchResult(product.getId(), product.getName(), product.getBrand(),
-                    product.getCategory(), ranking.totalPrice(best), best.getCurrency(), offers.size());
+                    product.getCategory(), ranking.totalPrice(best), best.getCurrency(), offers.size(),
+                    product.getImageUrl(), best.getLastSeenAt());
         }).toList();
     }
 
@@ -48,10 +49,10 @@ public class ProductQueryService {
             return new RankedOffer(offer.getId(), index + 1, offer.getRetailerName(), offer.getCountryCode(),
                     offer.getCurrency(), offer.getPrice(), offer.getShippingCost(), ranking.totalPrice(offer),
                     scored.score(), offer.isAvailability(), offer.getDeliveryDays(), offer.getDealLabel(),
-                    offer.getProductUrl(), scored.breakdown(), scored.reasons());
+                    offer.getProductUrl(), offer.getRetailerIconUrl(), offer.getLastSeenAt(), scored.breakdown(), scored.reasons());
         }).toList();
         return new RecommendationResponse(product.getId(), product.getName(), product.getBrand(),
-                country.toUpperCase(), "weighted-v1", results);
+                country.toUpperCase(), product.getImageUrl(), "weighted-v2-live", results);
     }
 
     public PriceHistoryResponse priceHistory(Long productId, Long offerId, int days) {
@@ -66,7 +67,21 @@ public class ProductQueryService {
     }
 
     private List<Offer> marketOffers(Product product, String country) {
-        return product.getOffers().stream().filter(o -> o.getCountryCode().equalsIgnoreCase(country))
-                .filter(Offer::isAvailability).toList();
+        Map<String, Offer> byRetailer = new LinkedHashMap<>();
+        product.getOffers().stream()
+                .filter(o -> o.getCountryCode().equalsIgnoreCase(country))
+                .filter(Offer::isAvailability)
+                .forEach(offer -> byRetailer.merge(offer.getRetailerName().trim().toLowerCase(Locale.ROOT),
+                        offer, this::betterRetailerOffer));
+        return List.copyOf(byRetailer.values());
+    }
+
+    private Offer betterRetailerOffer(Offer left, Offer right) {
+        int price = ranking.totalPrice(left).compareTo(ranking.totalPrice(right));
+        if (price < 0) return left;
+        if (price > 0) return right;
+        if (left.getRetailerIconUrl() == null && right.getRetailerIconUrl() != null) return right;
+        if (right.getRetailerIconUrl() == null && left.getRetailerIconUrl() != null) return left;
+        return left.getLastSeenAt().isAfter(right.getLastSeenAt()) ? left : right;
     }
 }

@@ -14,4 +14,5 @@ public interface OfferRepository extends JpaRepository<Offer, Long> {
             String retailerName, Instant cutoff);
 
     List<Offer> findByProductIdAndCountryCodeIgnoreCaseAndAvailabilityTrue(Long productId, String countryCode);
+    List<Offer> findByRetailerNameIgnoreCase(String retailerName);
 }

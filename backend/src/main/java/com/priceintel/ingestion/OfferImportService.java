@@ -5,7 +5,7 @@ import com.priceintel.domain.Offer;
 import com.priceintel.domain.PriceSnapshot;
 import com.priceintel.repository.OfferRepository;
 import com.priceintel.repository.PriceSnapshotRepository;
-import com.priceintel.repository.ProductRepository;
+import com.priceintel.service.ProductIdentityService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,21 +18,30 @@ import java.util.Objects;
 
 @Service
 public class OfferImportService {
-    private final ProductRepository products;
     private final OfferRepository offers;
     private final PriceSnapshotRepository snapshots;
     private final IngestionProperties properties;
+    private final ProductIdentityService identities;
 
-    public OfferImportService(ProductRepository products, OfferRepository offers,
-                              PriceSnapshotRepository snapshots, IngestionProperties properties) {
-        this.products = products;
+    public OfferImportService(OfferRepository offers, PriceSnapshotRepository snapshots,
+                              IngestionProperties properties, ProductIdentityService identities) {
         this.offers = offers;
         this.snapshots = snapshots;
         this.properties = properties;
+        this.identities = identities;
     }
 
     @Transactional
     public ImportResult importBatch(RetailerOfferBatch batch) {
+        return importBatch(batch, null);
+    }
+
+    @Transactional
+    public ImportResult importBatchForProduct(RetailerOfferBatch batch, com.priceintel.domain.Product product) {
+        return importBatch(batch, product);
+    }
+
+    private ImportResult importBatch(RetailerOfferBatch batch, com.priceintel.domain.Product targetProduct) {
         int created = 0;
         int updated = 0;
         int unchanged = 0;
@@ -46,22 +55,18 @@ public class OfferImportService {
                 issues.add(external.externalId() + ": " + problem);
                 continue;
             }
-            var product = products.findBySlug(external.productSlug()).orElse(null);
-            if (product == null) {
-                rejected++;
-                issues.add(external.externalId() + ": unknown product slug " + external.productSlug());
-                continue;
-            }
+            var product = targetProduct == null ? identities.resolve(external) : targetProduct;
 
-            var existing = offers.findByRetailerNameIgnoreCaseAndExternalId(
-                    batch.retailerName(), external.externalId());
+            String retailerName = blank(external.retailerName()) ? batch.retailerName() : external.retailerName().trim();
+            var existing = offers.findByRetailerNameIgnoreCaseAndExternalId(retailerName, external.externalId());
             Offer offer = existing.orElseGet(Offer::new);
             boolean isNew = existing.isEmpty();
             boolean priceChanged = isNew || !sameAmount(offer.getPrice(), external.price());
             boolean materialChange = isNew || priceChanged || differs(offer, external);
 
             offer.setProduct(product);
-            offer.setRetailerName(batch.retailerName());
+            offer.setRetailerName(retailerName);
+            offer.setRetailerIconUrl(external.retailerIconUrl());
             offer.setExternalId(external.externalId());
             offer.setCountryCode(external.countryCode().toUpperCase(Locale.ROOT));
             offer.setPrice(external.price());
@@ -74,6 +79,7 @@ public class OfferImportService {
             offer.setDealLabel(external.dealLabel());
             offer.setProductUrl(external.productUrl());
             offer.setLastSeenAt(batch.observedAt());
+            offer.setSourceUpdatedAt(external.sourceUpdatedAt());
             offer = offers.save(offer);
 
             if (priceChanged) {
@@ -102,7 +108,7 @@ public class OfferImportService {
     }
 
     private String validate(ExternalOffer offer) {
-        if (blank(offer.productSlug()) || blank(offer.externalId())) return "productSlug and externalId are required";
+        if (blank(offer.productName()) || blank(offer.externalId())) return "productName and externalId are required";
         if (offer.countryCode() == null || !offer.countryCode().matches("[A-Za-z]{2}")) return "invalid country code";
         if (offer.currency() == null || !offer.currency().matches("[A-Za-z]{3}")) return "invalid currency";
         if (offer.price() == null || offer.price().signum() < 0) return "price must be non-negative";
@@ -121,8 +127,10 @@ public class OfferImportService {
                 || current.getPopularityScore() != next.popularityScore()
                 || current.isAvailability() != next.available()
                 || current.getDeliveryDays() != next.deliveryDays()
+                || !Objects.equals(current.getRetailerIconUrl(), next.retailerIconUrl())
                 || !Objects.equals(current.getDealLabel(), next.dealLabel())
-                || !Objects.equals(current.getProductUrl(), next.productUrl());
+                || !Objects.equals(current.getProductUrl(), next.productUrl())
+                || !Objects.equals(current.getSourceUpdatedAt(), next.sourceUpdatedAt());
     }
 
     private boolean sameAmount(BigDecimal left, BigDecimal right) {
@@ -133,4 +141,9 @@ public class OfferImportService {
 
     public record ImportResult(String retailer, int created, int updated, int unchanged,
                                int rejected, int retired, List<String> issues) {}
+
+    @Transactional(readOnly = true)
+    public List<Offer> findKnownOffers(String retailer) {
+        return offers.findByRetailerNameIgnoreCase(retailer);
+    }
 }
