@@ -9,13 +9,23 @@ import com.priceintel.repository.ProductRepository;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.regex.Pattern;
 
 @Service
 @Transactional(readOnly = true)
 public class ProductQueryService {
+    private static final Pattern NON_ALNUM = Pattern.compile("[^a-z0-9]+");
+    private static final Set<String> STOP_WORDS = Set.of("a", "an", "and", "best", "buy", "cheap", "for", "in", "of", "on", "the", "with");
+    private static final Map<String, Set<String>> SEARCH_SYNONYMS = Map.of(
+            "woman", Set.of("woman", "women", "lady", "female"),
+            "women", Set.of("woman", "women", "lady", "female"),
+            "lady", Set.of("woman", "women", "lady", "female"),
+            "jean", Set.of("jean", "denim")
+    );
     private final ProductRepository products;
     private final PriceSnapshotRepository snapshots;
     private final ProductRecommendationService ranking;
@@ -29,13 +39,51 @@ public class ProductQueryService {
 
     @Cacheable(cacheNames = "product-search", key = "#query.toLowerCase() + ':' + #country.toUpperCase()")
     public List<ProductSearchResult> search(String query, String country) {
-        return products.searchInMarket(query.trim(), country).stream().map(product -> {
+        List<String> terms = searchTerms(query);
+        String anchor = terms.stream().max(Comparator.comparingInt(String::length)).orElse(normalize(query));
+        return products.searchCandidatesInMarket(anchor, country).stream()
+                .filter(product -> matchesQuery(product, terms))
+                .map(product -> {
             var offers = marketOffers(product, country);
             var best = offers.stream().min(Comparator.comparing(ranking::totalPrice)).orElseThrow();
             return new ProductSearchResult(product.getId(), product.getName(), product.getBrand(),
                     product.getCategory(), ranking.totalPrice(best), best.getCurrency(), offers.size(),
                     product.getImageUrl(), best.getLastSeenAt());
         }).toList();
+    }
+
+    static List<String> searchTerms(String query) {
+        return Arrays.stream(normalize(query).split(" "))
+                .filter(term -> !term.isBlank() && !STOP_WORDS.contains(term))
+                .map(ProductQueryService::singularize)
+                .distinct()
+                .toList();
+    }
+
+    static boolean matchesText(String text, List<String> terms) {
+        Set<String> words = Arrays.stream(normalize(text).split(" "))
+                .filter(word -> !word.isBlank())
+                .map(ProductQueryService::singularize)
+                .collect(java.util.stream.Collectors.toSet());
+        return terms.stream().allMatch(term -> SEARCH_SYNONYMS.getOrDefault(term, Set.of(term)).stream()
+                .map(ProductQueryService::singularize)
+                .anyMatch(words::contains));
+    }
+
+    private boolean matchesQuery(Product product, List<String> terms) {
+        return matchesText(product.getName() + " " + product.getBrand() + " " + product.getCategory(), terms);
+    }
+
+    private static String normalize(String value) {
+        String ascii = Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFKD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+        return NON_ALNUM.matcher(ascii).replaceAll(" ").trim();
+    }
+
+    private static String singularize(String value) {
+        if (value.length() > 3 && value.endsWith("ies")) return value.substring(0, value.length() - 3) + "y";
+        if (value.length() > 3 && value.endsWith("s") && !value.endsWith("ss")) return value.substring(0, value.length() - 1);
+        return value;
     }
 
     @Cacheable(cacheNames = "recommendations", key = "#id + ':' + #country.toUpperCase()")

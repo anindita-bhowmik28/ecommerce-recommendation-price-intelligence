@@ -13,12 +13,14 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = "offers")
     @Query("""
             select distinct p from Product p join p.offers o
-            where lower(p.name) like lower(concat('%', :query, '%'))
+            where (lower(p.name) like lower(concat('%', :term, '%'))
+               or lower(p.brand) like lower(concat('%', :term, '%'))
+               or lower(p.category) like lower(concat('%', :term, '%')))
               and upper(o.countryCode) = upper(:country)
               and o.availability = true
-            order by p.name
+            order by p.updatedAt desc, p.name
             """)
-    List<Product> searchInMarket(@Param("query") String query, @Param("country") String country);
+    List<Product> searchCandidatesInMarket(@Param("term") String term, @Param("country") String country);
 
     @EntityGraph(attributePaths = "offers")
     @Query("""
