@@ -32,6 +32,7 @@ async function search() {
     state.products = await api(`/api/products/search?query=${encodeURIComponent(query)}&country=${country.value}`);
     if (!state.products.length) throw new Error('No currently available products matched this search.');
     renderResults();
+    updateDashboardFromSearch(query);
     $('emptyState').hidden = true;
     $('workspace').hidden = false;
     await selectProduct(state.products[0].id);
@@ -49,6 +50,48 @@ function renderResults() {
       <b>${money(product.bestTotalPrice, product.currency)}</b>
     </button>`).join('');
   document.querySelectorAll('.result-card').forEach(button => button.addEventListener('click', () => selectProduct(Number(button.dataset.id))));
+}
+
+function updateDashboardFromSearch(query) {
+  const prices = state.products.map(product => Number(product.bestTotalPrice)).filter(Number.isFinite);
+  const lowest = prices.length ? Math.min(...prices) : null;
+  const highest = prices.length ? Math.max(...prices) : null;
+  const currency = state.products[0]?.currency || 'USD';
+  $('dashboardQuery').textContent = `Searching “${query}”`;
+  $('dashboardPulse').textContent = `${state.products.length} live product${state.products.length === 1 ? '' : 's'} found.`;
+  $('dashboardPulseCopy').textContent = 'Opening the strongest match now to compare its current US sellers and landed prices.';
+  $('dashboardProducts').textContent = state.products.length;
+  $('dashboardRetailerCount').textContent = '…';
+  $('dashboardBestPrice').textContent = lowest === null ? '—' : money(lowest, currency);
+  $('dashboardSpread').textContent = lowest === null || highest === null ? '—' : money(highest - lowest, currency);
+  $('dashboardActivity').textContent = 'Fetching exact retailer offers…';
+  $('dashboardRetailers').innerHTML = '<span>Checking current stores…</span>';
+}
+
+function updateDashboardFromOffers(data) {
+  const offers = data.recommendations || [];
+  if (!offers.length) return;
+  const best = offers[0];
+  const totals = offers.map(offer => Number(offer.totalPrice));
+  const minimum = Math.min(...totals), maximum = Math.max(...totals);
+  $('dashboardQuery').textContent = data.product;
+  $('dashboardPulse').textContent = `${offers.length} store${offers.length === 1 ? '' : 's'}. One clear price view.`;
+  $('dashboardPulseCopy').textContent = `The best current landed price is ${money(best.totalPrice, best.currency)} at ${best.retailer}. Availability can change at checkout.`;
+  $('dashboardRetailerCount').textContent = offers.length;
+  $('dashboardBestPrice').textContent = money(best.totalPrice, best.currency);
+  $('dashboardSpread').textContent = money(maximum - minimum, best.currency);
+  $('dashboardActivity').textContent = `Latest comparison ${relativeTime(best.lastSeenAt).toLowerCase()}`;
+
+  const visibleRetailers = offers.slice(0, 6);
+  $('dashboardRetailers').innerHTML = visibleRetailers.map(offer => `
+    <span class="dashboard-retailer-icon" title="${escapeHtml(offer.retailer)}">
+      ${offer.retailerIconUrl ? `<img src="${safeUrl(offer.retailerIconUrl)}" alt="${escapeHtml(offer.retailer)}" />` : escapeHtml(offer.retailer.slice(0, 1))}
+    </span>`).join('') + (offers.length > visibleRetailers.length ? `<b class="dashboard-retailer-more">+${offers.length - visibleRetailers.length}</b>` : '');
+
+  $('dashboardBars').innerHTML = offers.slice(0, 4).map(offer => {
+    const width = maximum === minimum ? 100 : 35 + ((Number(offer.totalPrice) - minimum) / (maximum - minimum)) * 65;
+    return `<div class="price-bar"><span>${escapeHtml(offer.retailer)}</span><div><i style="width:${width.toFixed(1)}%"></i></div><b>${money(offer.totalPrice, offer.currency)}</b></div>`;
+  }).join('');
 }
 
 async function selectProduct(id) {
@@ -71,6 +114,7 @@ async function selectProduct(id) {
     $('deliveryTime').textContent = best.deliveryDays ? `About ${best.deliveryDays} days` : 'See retailer';
     $('updatedLabel').textContent = relativeTime(best.lastSeenAt);
     renderOffers(data.recommendations);
+    updateDashboardFromOffers(data);
     renderExplanations(best.explanation);
     await Promise.all([loadHistory(best.offerId), loadDealInsight(best.offerId, best.explanation)]);
   } catch (error) {
@@ -180,12 +224,17 @@ async function loadCapabilities() {
       $('liveStatus').innerHTML = '<i></i> Setup required';
       $('sourceNote').textContent = 'The RapidAPI host and product-search endpoint are still required before live search can run.';
       $('dashboardPulse').textContent = 'Connect your RapidAPI source';
+      $('dashboardPulseCopy').textContent = 'Add the subscribed RapidAPI configuration to activate live retailer comparisons.';
       return;
     }
     country.value = 'US';
     $('liveStatus').innerHTML = '<i></i> US market live';
     $('sourceNote').textContent = `Live sources: ${data.sources.join(', ')}. No synthetic catalog data.`;
-    $('dashboardPulse').textContent = `${data.sources.length} live source${data.sources.length === 1 ? '' : 's'} connected`;
+    if (!state.products.length) {
+      $('dashboardPulse').textContent = 'Live US prices are ready when you are.';
+      $('dashboardPulseCopy').textContent = 'Search any product to compare current retailer offers, landed prices, and availability.';
+      $('dashboardActivity').textContent = `${data.sources.length} live source${data.sources.length === 1 ? '' : 's'} connected`;
+    }
   } catch { $('liveStatus').textContent = 'Service unavailable'; }
 }
 
