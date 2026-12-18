@@ -27,5 +27,5 @@ public class AlertController {
     public record CreateAlert(@NotNull Long productId,
                               @Pattern(regexp = "[A-Za-z]{2}") String country,
                               @NotNull @DecimalMin("0.01") BigDecimal targetPrice,
-                              @Pattern(regexp = "email|push") String channel) {}
+                              @Pattern(regexp = "email|push|in_app") String channel) {}
 }

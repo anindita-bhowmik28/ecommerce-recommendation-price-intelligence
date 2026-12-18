@@ -42,7 +42,8 @@ public class ProductRecommendationService {
                 price >= 99 ? "Lowest landed price in this market" : "Landed price compared with other available offers",
                 "Retailer trust score: " + offer.getTrustScore() + "/100",
                 "Market popularity: " + offer.getPopularityScore() + "/100",
-                "Estimated delivery in " + offer.getDeliveryDays() + " day(s)");
+                offer.getDeliveryDays() > 0 ? "Estimated delivery in " + offer.getDeliveryDays() + " day(s)"
+                        : "Delivery estimate was not supplied by the retailer");
         return new ScoredOffer(offer, round(total), breakdown, reasons);
     }
 

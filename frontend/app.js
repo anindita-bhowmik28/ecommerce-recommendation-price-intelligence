@@ -1,11 +1,15 @@
 const SEARCH_HISTORY_KEY = 'marketLensSearchHistory';
+const ASSISTANT_SESSION_KEY = 'marketLensAssistantSession';
+const ASSISTANT_MESSAGES_KEY = 'marketLensAssistantMessages';
+const assistantSession = localStorage.getItem(ASSISTANT_SESSION_KEY) || (crypto.randomUUID?.() || `session_${Date.now()}_${Math.random().toString(36).slice(2)}`);
+localStorage.setItem(ASSISTANT_SESSION_KEY, assistantSession);
 const readSearchHistory = () => {
   try {
     const value = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || '[]');
     return Array.isArray(value) ? value.filter(item => typeof item === 'string').slice(0, 8) : [];
   } catch { return []; }
 };
-const state = { token: localStorage.getItem('marketLensToken'), products: [], productId: null, bestOffer: null, authMode: 'login', searchHistory: readSearchHistory() };
+const state = { token: localStorage.getItem('marketLensToken'), products: [], productId: null, bestOffer: null, authMode: 'login', searchHistory: readSearchHistory(), assistantMessages: [] };
 const $ = id => document.getElementById(id);
 const country = $('countrySelect');
 const context = $('priceChart').getContext('2d');
@@ -107,6 +111,96 @@ function initLogoOrbit() {
   addEventListener('resize', render);
   render();
   requestAnimationFrame(animate);
+}
+
+function readAssistantMessages() {
+  try {
+    const value = JSON.parse(localStorage.getItem(ASSISTANT_MESSAGES_KEY) || '[]');
+    return Array.isArray(value) ? value.slice(-24) : [];
+  } catch { return []; }
+}
+
+function saveAssistantMessages() {
+  try { localStorage.setItem(ASSISTANT_MESSAGES_KEY, JSON.stringify(state.assistantMessages.slice(-24))); } catch { /* Storage may be unavailable. */ }
+}
+
+function renderAssistantConversation() {
+  if (!state.assistantMessages.length) return;
+  $('assistantMessages').innerHTML = state.assistantMessages.map(message => assistantMessageHtml(message)).join('');
+  $('assistantMessages').scrollTop = $('assistantMessages').scrollHeight;
+}
+
+function assistantMessageHtml(message) {
+  const sources = (message.sources || []).length ? `<div class="assistant-sources"><small>Sources</small>${message.sources.map(source => `<a href="${safeUrl(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title || new URL(source.url).hostname)} ↗</a>`).join('')}</div>` : '';
+  const formatted = escapeHtml(message.text)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a class="assistant-inline-link" href="$2" target="_blank" rel="noopener noreferrer">$1 ↗</a>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/^\s*[*-]\s+/gm, '• ')
+    .replaceAll('\n', '<br />');
+  return `<article class="assistant-message ${message.role === 'user' ? 'user' : 'ai'}"><span>${message.role === 'user' ? 'You' : '✦'}</span><div><p>${formatted}</p>${sources}</div></article>`;
+}
+
+function addAssistantMessage(role, text, sources = []) {
+  const message = { role, text, sources };
+  state.assistantMessages.push(message);
+  saveAssistantMessages();
+  $('assistantMessages').insertAdjacentHTML('beforeend', assistantMessageHtml(message));
+  $('assistantMessages').scrollTop = $('assistantMessages').scrollHeight;
+}
+
+function updateAssistantContext(product = null) {
+  const selected = product || state.products.find(item => item.id === state.productId);
+  $('assistantContext').innerHTML = selected
+    ? `<img src="${safeUrl(selected.imageUrl)}" alt="" /><p><strong>${escapeHtml(selected.name)}</strong><small>Live US product context attached</small></p>`
+    : '<span>⌁</span><p><strong>No product selected</strong><small>Search and choose a product for grounded price advice.</small></p>';
+}
+
+async function loadAssistantCapabilities() {
+  try {
+    const capability = await api('/api/assistant/capabilities');
+    $('assistantProvider').innerHTML = capability.available
+      ? `<i></i> ${capability.openai ? 'OpenAI · web research on' : 'Gemini fallback'}`
+      : '<i class="offline"></i> AI setup required';
+    $('assistantSend').disabled = !capability.available;
+  } catch { $('assistantProvider').innerHTML = '<i class="offline"></i> AI unavailable'; $('assistantSend').disabled = true; }
+}
+
+async function sendAssistantMessage(text) {
+  addAssistantMessage('user', text);
+  $('assistantPrompts').hidden = true;
+  $('assistantSend').disabled = true;
+  $('assistantMessages').insertAdjacentHTML('beforeend', '<article id="assistantTyping" class="assistant-message ai typing"><span>✦</span><div><i></i><i></i><i></i></div></article>');
+  $('assistantMessages').scrollTop = $('assistantMessages').scrollHeight;
+  try {
+    const response = await api('/api/assistant/chat', { method: 'POST', body: JSON.stringify({ message: text, sessionId: assistantSession, productId: state.productId }) });
+    $('assistantTyping')?.remove();
+    addAssistantMessage('assistant', response.message, response.sources || []);
+    $('assistantProvider').innerHTML = `<i></i> ${escapeHtml(response.provider)} · ${escapeHtml(response.model)}`;
+  } catch (error) {
+    $('assistantTyping')?.remove();
+    addAssistantMessage('assistant', `I couldn't complete that request: ${error.message}`);
+  } finally { $('assistantSend').disabled = false; }
+}
+
+async function openPreferences() {
+  if (!state.token) return openAuth('login');
+  const value = await api('/api/assistant/preferences');
+  $('preferenceBudget').value = value.maxBudget ?? '';
+  $('preferredRetailers').value = (value.preferredRetailers || []).join(', ');
+  $('avoidedRetailers').value = (value.avoidedRetailers || []).join(', ');
+  $('maxDeliveryDays').value = value.maxDeliveryDays ?? '';
+  $('freeShippingOnly').checked = value.freeShippingOnly;
+  $('preferencesDialog').showModal();
+}
+
+async function savePreferences() {
+  const list = id => $(id).value.split(',').map(value => value.trim()).filter(Boolean);
+  await api('/api/assistant/preferences', { method: 'PUT', body: JSON.stringify({
+    maxBudget: $('preferenceBudget').value || null,
+    preferredRetailers: list('preferredRetailers'), avoidedRetailers: list('avoidedRetailers'),
+    freeShippingOnly: $('freeShippingOnly').checked, maxDeliveryDays: $('maxDeliveryDays').value || null
+  }) });
+  $('preferencesDialog').close(); showToast('AI shopping preferences saved.');
 }
 
 async function api(path, options = {}) {
@@ -213,6 +307,7 @@ async function selectProduct(id) {
     $('offerCount').textContent = data.recommendations.length;
     $('deliveryTime').textContent = best.deliveryDays ? `About ${best.deliveryDays} days` : 'See retailer';
     $('updatedLabel').textContent = relativeTime(best.lastSeenAt);
+    updateAssistantContext({ id: data.productId, name: data.product, imageUrl: data.imageUrl });
     renderOffers(data.recommendations);
     updateDashboardFromOffers(data);
     renderExplanations(best.explanation);
@@ -374,4 +469,19 @@ $('togglePassword').addEventListener('click', () => {
 });
 $('authForm').addEventListener('submit', event => { event.preventDefault(); $('authError').textContent = ''; submitAuth().catch(error => $('authError').textContent = error.message); });
 $('alertBtn').addEventListener('click', () => addAlert().catch(error => showToast(error.message, true)));
-renderSearchHistory(); initLogoOrbit(); updateAccountUi(); loadCapabilities(); if (state.token) loadAlerts().catch(clearSession);
+$('assistantFab').addEventListener('click', () => {
+  const opening = $('assistantPanel').hidden;
+  $('assistantPanel').hidden = !opening; $('assistantFab').setAttribute('aria-expanded', String(opening));
+  if (opening) { updateAssistantContext(); setTimeout(() => $('assistantInput').focus(), 80); }
+});
+$('closeAssistant').addEventListener('click', () => { $('assistantPanel').hidden = true; $('assistantFab').setAttribute('aria-expanded', 'false'); });
+$('assistantForm').addEventListener('submit', event => {
+  event.preventDefault(); const text = $('assistantInput').value.trim(); if (!text) return;
+  $('assistantInput').value = ''; $('assistantInput').style.height = ''; sendAssistantMessage(text);
+});
+$('assistantInput').addEventListener('input', () => { $('assistantInput').style.height = 'auto'; $('assistantInput').style.height = `${Math.min($('assistantInput').scrollHeight, 120)}px`; });
+document.querySelectorAll('#assistantPrompts button').forEach(button => button.addEventListener('click', () => sendAssistantMessage(button.textContent)));
+$('assistantPreferences').addEventListener('click', () => openPreferences().catch(error => showToast(error.message, true)));
+$('closePreferences').addEventListener('click', () => $('preferencesDialog').close());
+$('preferencesForm').addEventListener('submit', event => { event.preventDefault(); $('preferencesError').textContent = ''; savePreferences().catch(error => $('preferencesError').textContent = error.message); });
+state.assistantMessages = readAssistantMessages(); renderAssistantConversation(); renderSearchHistory(); initLogoOrbit(); updateAccountUi(); loadCapabilities(); loadAssistantCapabilities(); if (state.token) loadAlerts().catch(clearSession);

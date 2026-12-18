@@ -21,6 +21,7 @@ MarketLens is connected to the owner's Real-Time Product Search subscription thr
 - Redis caching, Flyway migrations, RFC 9457 errors, OpenAPI, Actuator, Prometheus, and OpenTelemetry
 - WireMock-ready provider contract tests, optional PostgreSQL Testcontainers validation, CI, and a k6 load test
 - Responsive live-data UI with product selection, imagery, freshness, price history, transparent ranking, retailer links, registration, and alerts
+- Grounded AI shopping assistant with persistent conversations, live product context, cited OpenAI web research, Reddit-aware review analysis, account preferences, and automatic Gemini fallback
 
 ## Architecture
 
@@ -49,9 +50,19 @@ Configure the RapidAPI app key and the host copied from the subscribed API's gen
 RAPIDAPI_KEY=your-app-key
 RAPIDAPI_HOST=real-time-product-search.p.rapidapi.com
 JWT_SECRET=a-random-secret-of-at-least-32-characters
+OPENAI_API_KEY=your-openai-project-key
+GEMINI_API_KEY=your-gemini-api-key
 ```
 
 Credentials stay server-side and must never be committed.
+
+## AI shopping assistant
+
+The floating **Ask AI** control attaches the currently selected product and its live US offers to each question. OpenAI's Responses API is the primary provider and may use live web search for cited customer-feedback research, including Reddit. Gemini Flash Lite is the automatic fallback when OpenAI is unavailable. The fallback stays grounded in MarketLens data but does not claim live review research or citations.
+
+The model never supplies marketplace prices from memory: prices, shipping, availability, retailer names, rankings, and purchase links come from MarketLens. Conversations are persisted server-side, while authenticated users can save budget, retailer, shipping, and delivery preferences. Price-alert changes still require an explicit user action through the **Track price** control.
+
+API billing is separate from a ChatGPT subscription. Configure available credits in the OpenAI platform for primary-provider and cited web-search support. Rotate any key that has been shared outside a secure secret manager.
 
 ## Run
 
