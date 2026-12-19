@@ -40,9 +40,16 @@ public class ProductQueryService {
     @Cacheable(cacheNames = "product-search", key = "#query.toLowerCase() + ':' + #country.toUpperCase()")
     public List<ProductSearchResult> search(String query, String country) {
         List<String> terms = searchTerms(query);
-        String anchor = terms.stream().max(Comparator.comparingInt(String::length)).orElse(normalize(query));
-        return products.searchCandidatesInMarket(anchor, country).stream()
-                .filter(product -> matchesQuery(product, terms))
+        int requiredMatches = Math.max(1, (terms.size() + 1) / 2);
+        Map<Long, Product> candidates = new LinkedHashMap<>();
+        (terms.isEmpty() ? List.of(normalize(query)) : terms).stream()
+                .flatMap(term -> products.searchCandidatesInMarket(term, country).stream())
+                .forEach(product -> candidates.putIfAbsent(product.getId(), product));
+        return candidates.values().stream()
+                .filter(product -> matchedTermCount(productText(product), terms) >= requiredMatches)
+                .sorted(Comparator
+                        .comparingInt((Product product) -> matchedTermCount(productText(product), terms)).reversed()
+                        .thenComparing(Product::getUpdatedAt, Comparator.reverseOrder()))
                 .map(product -> {
             var offers = marketOffers(product, country);
             var best = offers.stream().min(Comparator.comparing(ranking::totalPrice)).orElseThrow();
@@ -61,17 +68,21 @@ public class ProductQueryService {
     }
 
     static boolean matchesText(String text, List<String> terms) {
+        return matchedTermCount(text, terms) == terms.size();
+    }
+
+    static int matchedTermCount(String text, List<String> terms) {
         Set<String> words = Arrays.stream(normalize(text).split(" "))
                 .filter(word -> !word.isBlank())
                 .map(ProductQueryService::singularize)
                 .collect(java.util.stream.Collectors.toSet());
-        return terms.stream().allMatch(term -> SEARCH_SYNONYMS.getOrDefault(term, Set.of(term)).stream()
+        return (int) terms.stream().filter(term -> SEARCH_SYNONYMS.getOrDefault(term, Set.of(term)).stream()
                 .map(ProductQueryService::singularize)
-                .anyMatch(words::contains));
+                .anyMatch(words::contains)).count();
     }
 
-    private boolean matchesQuery(Product product, List<String> terms) {
-        return matchesText(product.getName() + " " + product.getBrand() + " " + product.getCategory(), terms);
+    private String productText(Product product) {
+        return product.getName() + " " + product.getBrand() + " " + product.getCategory();
     }
 
     private static String normalize(String value) {

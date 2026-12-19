@@ -30,4 +30,11 @@ class ProductQueryServiceTest {
         assertTrue(ProductQueryService.matchesText("Apple AirPods Pro 3",
                 ProductQueryService.searchTerms("best AirPods Pro 3")));
     }
+
+    @Test
+    void countsPartialMatchesForNaturalMultiWordSearches() {
+        var terms = ProductQueryService.searchTerms("laptop computer");
+
+        assertTrue(ProductQueryService.matchedTermCount("Lenovo 15 inch Laptop", terms) >= 1);
+    }
 }

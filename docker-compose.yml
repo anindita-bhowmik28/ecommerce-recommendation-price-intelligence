@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: price_intel
       POSTGRES_USER: postgres
@@ -14,6 +15,7 @@ services:
       retries: 10
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     ports: ["6379:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -22,6 +24,7 @@ services:
       retries: 10
   api:
     build: ./backend
+    restart: unless-stopped
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/price_intel
       DB_USERNAME: postgres
@@ -40,6 +43,7 @@ services:
       redis: { condition: service_healthy }
   web:
     build: ./frontend
+    restart: unless-stopped
     ports: ["3001:80"]
     depends_on: [api]
   prometheus:

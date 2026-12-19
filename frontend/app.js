@@ -206,7 +206,15 @@ async function savePreferences() {
 async function api(path, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const response = await fetch(path, { ...options, headers });
+  let response;
+  try {
+    response = await fetch(path, { ...options, headers });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error('The live-price service is offline. Start the app services and try again.');
+    }
+    throw error;
+  }
   if (response.status === 401) clearSession();
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}));
